@@ -8,7 +8,7 @@ import { Op } from "sequelize";
  */
 export const getAllowedBusinessNodes = async (userBusinessNodeId, models, removeSelf = true) => {
 
-    const { BusinessNode, NodeDetails, TenantBusinessFlow, ManufacturingUnit } = models;
+    const { BusinessNode, NodeDetails, TenantBusinessFlow, ManufacturingUnit, Category } = models;
 
     try {
         const userNode = await BusinessNode.findByPk(userBusinessNodeId, {
@@ -88,7 +88,16 @@ export const getAllowedBusinessNodes = async (userBusinessNodeId, models, remove
                 {
                     model: NodeDetails,
                     as: "nodeDetails"
-                }
+                },
+                /** product categories the node is restricted to; empty = unrestricted.
+                 *  Only tenant DBs define Category, so guard the include. */
+                ...(Category ? [{
+                    model: Category,
+                    as: "stockableCategories",
+                    attributes: ["id", "name"],
+                    through: { attributes: [] },
+                    required: false
+                }] : []),
             ],
         });
     } catch (error) {
