@@ -18,10 +18,6 @@ function IntercompanyRequisition(sequelize) {
             type: DataTypes.INTEGER,
             allowNull: false,
         },
-        title: {
-            type: DataTypes.STRING,
-            allowNull: true
-        },
         total_price: {
             type: DataTypes.DECIMAL(12, 2),
             allowNull: false,
