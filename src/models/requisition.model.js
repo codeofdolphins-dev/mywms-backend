@@ -10,10 +10,6 @@ function Requisition(sequelize) {
             type: DataTypes.INTEGER,
             allowNull: false
         },
-        title: {
-            type: DataTypes.STRING,
-            allowNull: true
-        },
         notes: {
             type: DataTypes.TEXT,
             allowNull: true

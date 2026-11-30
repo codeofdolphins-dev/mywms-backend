@@ -94,11 +94,11 @@ async function attachTenantNodeDetails(rows) {
 
 
 /**
- * Attach the requester's own acting business node on the requisition:
- * buyer side → buyerNode (the node that raised it),
- * vendor side → vendorNode (the node assigned to fulfil it, with its store when
- * one was selected — absent while pending, the outward only exists after assignment).
- * Each party only sees its own internal node — never the other side's.
+ * Attach the acting business nodes on the requisition:
+ * buyer side → buyerNode (the node that raised it, seen by the buyer only),
+ * both sides  → vendorNode (the location fulfilling it, with its store when one was
+ * selected). The buyer picks the seller location when raising a trading requisition,
+ * so showing it back is not a disclosure — it is where their goods are coming from.
  */
 async function attachActingNodes(row, side) {
     const connection = row?.icReqConnection;
@@ -128,36 +128,53 @@ async function attachActingNodes(row, side) {
         }
     }
 
-    /** vendor node — resolved from the outward created at assignment */
-    if (side === "vendor" && row.status !== "pending" && connection.vendor_tenant) {
+    /**
+     * vendor node — the location fulfilling it, shown to both parties.
+     * The outward is preferred because it carries the store the goods leave from; while
+     * none exists (a still pending requisition) fall back to the seller node chosen when
+     * the requisition was raised, so the fulfilment location is never blank.
+     */
+    if (connection.vendor_tenant) {
         try {
             const { models: { Outward, BusinessNode, NodeDetails, ManufacturingUnit } } = await getTenantConnection(connection.vendor_tenant);
-            const outward = await Outward.findOne({
-                where: { pr_no: row.requisition_no },
-                include: [
-                    {
-                        model: BusinessNode,
-                        as: "sellerOutwardNode",
-                        include: [
-                            {
-                                model: NodeDetails,
-                                as: "nodeDetails",
-                                attributes: {
-                                    exclude: ["business_node_id", "createdAt", "updatedAt"]
-                                }
-                            }
-                        ]
-                    },
-                    {
-                        model: ManufacturingUnit,
-                        as: "outwardStore",
-                        attributes: ["id", "name", "store_type", "location"]
-                    },
-                ],
-            });
+
+            const nodeDetailsInclude = [
+                {
+                    model: NodeDetails,
+                    as: "nodeDetails",
+                    attributes: {
+                        exclude: ["business_node_id", "createdAt", "updatedAt"]
+                    }
+                }
+            ];
+
+            const outward = row.status !== "pending"
+                ? await Outward.findOne({
+                    where: { pr_no: row.requisition_no },
+                    include: [
+                        {
+                            model: BusinessNode,
+                            as: "sellerOutwardNode",
+                            include: nodeDetailsInclude
+                        },
+                        {
+                            model: ManufacturingUnit,
+                            as: "outwardStore",
+                            attributes: ["id", "name", "store_type", "location"]
+                        },
+                    ],
+                })
+                : null;
+
             if (outward?.sellerOutwardNode) {
                 row.vendorNode = outward.sellerOutwardNode.toJSON();
                 row.vendorNode.store = outward.outwardStore ? outward.outwardStore.toJSON() : null;
+            } else if (row.seller_node) {
+                const node = await BusinessNode.findByPk(Number(row.seller_node), { include: nodeDetailsInclude });
+                if (node) {
+                    row.vendorNode = node.toJSON();
+                    row.vendorNode.store = null;
+                }
             }
         } catch (error) {
             console.log(`Failed to load vendor node for tenant: ${connection.vendor_tenant}`, error.message);
@@ -177,7 +194,7 @@ export const sentTradingRequisitionList = asyncHandler(async (req, res) => {
     const tenant = req.headers["x-tenant-id"];
 
     try {
-        let { page = 1, limit = 10, id = "", requisition_no = "", title = "", status = "", priority = "all" } = req.query;
+        let { page = 1, limit = 10, id = "", requisition_no = "", status = "", priority = "all" } = req.query;
         page = parseInt(page);
         limit = parseInt(limit);
         const offset = (page - 1) * limit;
@@ -190,7 +207,6 @@ export const sentTradingRequisitionList = asyncHandler(async (req, res) => {
             where: {
                 ...(id && { id: Number(id) }),
                 ...(requisition_no?.trim() && { requisition_no: { [Op.iLike]: `%${requisition_no?.trim()}%` } }),
-                ...(title?.trim() && { title: { [Op.iLike]: `%${title?.trim()}%` } }),
                 ...(statusList.length && { status: { [Op.in]: statusList } }),
                 ...(priority?.toLowerCase().trim() !== "all" && { priority: priority?.toLowerCase().trim() }),
             },
@@ -253,7 +269,7 @@ export const receiveTradingRequisitionList = asyncHandler(async (req, res) => {
     const tenant = req.headers["x-tenant-id"];
 
     try {
-        let { page = 1, limit = 10, id = "", requisition_no = "", title = "", status = "", priority = "all" } = req.query;
+        let { page = 1, limit = 10, id = "", requisition_no = "", status = "", priority = "all" } = req.query;
         page = parseInt(page);
         limit = parseInt(limit);
         const offset = (page - 1) * limit;
@@ -266,7 +282,6 @@ export const receiveTradingRequisitionList = asyncHandler(async (req, res) => {
             where: {
                 ...(id && { id: Number(id) }),
                 ...(requisition_no?.trim() && { requisition_no: { [Op.iLike]: `%${requisition_no?.trim()}%` } }),
-                ...(title?.trim() && { title: { [Op.iLike]: `%${title?.trim()}%` } }),
                 ...(statusList.length && { status: { [Op.in]: statusList } }),
                 ...(priority?.toLowerCase().trim() !== "all" && { priority: priority?.toLowerCase().trim() }),
             },
@@ -529,7 +544,7 @@ export const updateTradingRequisition = asyncHandler(async (req, res) => {
     const tenant = req.headers["x-tenant-id"];
 
     try {
-        const { id = "", title = "", notes = "", priority = "", required_by_date = "", items = [] } = req.body;
+        const { id = "", notes = "", priority = "", required_by_date = "", items = [] } = req.body;
 
         const requisition = await IntercompanyRequisition.findByPk(parseInt(id, 10), {
             include: [{ model: Connection, as: "icReqConnection" }],
@@ -552,7 +567,6 @@ export const updateTradingRequisition = asyncHandler(async (req, res) => {
         }
 
         let updateDetails = {};
-        if (title?.trim()) updateDetails.title = title.trim();
         if (notes !== "") updateDetails.notes = notes?.trim();
         if (priority) updateDetails.priority = priority.toLowerCase();
         if (required_by_date) updateDetails.required_by_date = required_by_date;

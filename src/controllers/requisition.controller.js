@@ -15,7 +15,7 @@ export const allRequisitionList = asyncHandler(async (req, res) => {
     const current_node = req.activeNode;
 
     try {
-        let { page = 1, limit = 10, id = "", requisition_no = "", title = "", isAdmin = false, sortBy = "" } = req.query;
+        let { page = 1, limit = 10, id = "", requisition_no = "", isAdmin = false, sortBy = "" } = req.query;
         page = parseInt(page);
         limit = parseInt(limit);
         const offset = (page - 1) * limit;
@@ -25,7 +25,6 @@ export const allRequisitionList = asyncHandler(async (req, res) => {
             where: {
                 ...(id && { id: Number(id) }),
                 ...(requisition_no && { requisition_no }),
-                ...(title && { title }),
                 ...(!isAdmin && { buyer_business_node_id: current_node }),
                 ...(sortBy && {
                     [Op.or]: [
@@ -132,7 +131,7 @@ export const allReceiveRequisitionList = asyncHandler(async (req, res) => {
     const current_node = req.activeNode;
 
     try {
-        let { page = 1, limit = 10, id = "", requisition_no = "", title = "", sortBy = "" } = req.query;
+        let { page = 1, limit = 10, id = "", requisition_no = "", sortBy = "" } = req.query;
 
         limit = Number(limit);
         const offset = (Number(page) - 1) * limit;
@@ -157,7 +156,6 @@ export const allReceiveRequisitionList = asyncHandler(async (req, res) => {
             where: {
                 ...(id && { id: Number(id) }),
                 ...(requisition_no && { requisition_no }),
-                ...(title && { title }),
                 ...(sortBy && {
                     [Op.or]: [
                         { priority: sortBy.toLowerCase() },
@@ -316,7 +314,7 @@ export const createInternalRequisition = asyncHandler(async (req, res) => {
     // console.log(req.body); return
 
     try {
-        const { title = "", vendor_id = [], required_by_date = "", priority = "", notes = "", items = [], } = req.body;
+        const { vendor_id = [], required_by_date = "", priority = "", notes = "", items = [], } = req.body;
         const userDetails = req.user;
         const current_node = req.activeNode;
 
@@ -347,7 +345,6 @@ export const createInternalRequisition = asyncHandler(async (req, res) => {
         const requisition = await Requisition.create({
             buyer_business_node_id: current_node,
             ...(required_by_date && { required_by_date: new Date(required_by_date) }),
-            ...(title && { title: title.trim() }),
             notes,
             type: "internal",
             ...(priority && { priority: priority.toLowerCase() }),
@@ -424,7 +421,7 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
     // console.log(req.body); return
 
     try {
-        const { title = "", requisition_category_id = "", required_by_date = "", priority = "", notes = "", total = "", items = "", limit_type = "" } = req.body;
+        const { requisition_category_id = "", required_by_date = "", priority = "", notes = "", total = "", items = "", limit_type = "" } = req.body;
         const userDetails = req.user;
         const current_node = req.activeNode;
 
@@ -436,7 +433,6 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
 
         const requisition = await Requisition.create({
             buyer_business_node_id: current_node,
-            ...(title && { title: title.trim() }),
             notes: notes?.trim(),
             ...(total !== "" && { grandTotal: total }),
             requisition_category_id: rCat?.id,
@@ -456,7 +452,6 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
         const rfq = await RFQ.create({
             buyer_tenant: dbName,
             pr_reference_code: requisition_no,
-            ...(title && { title: title.trim() }),
             ...(priority && { priority: priority.toLowerCase() }),
             note: notes?.trim(),
             status: "open",
@@ -542,7 +537,7 @@ export const createTradingRequisition = asyncHandler(async (req, res) => {
     };
 
     try {
-        const { title = "", vendor_id = "", buyer_node = "", seller_node = "", seller_store_id = "", required_by_date = "", priority = "", notes = "", total = "", items = [] } = req.body;
+        const { vendor_id = "", buyer_node = "", seller_node = "", seller_store_id = "", required_by_date = "", priority = "", notes = "", total = "", items = [] } = req.body;
         const userDetails = req.user;
         const current_node = Number(buyer_node) || req.activeNode;
 
@@ -650,7 +645,6 @@ export const createTradingRequisition = asyncHandler(async (req, res) => {
             connection_id: connection.id,
             buyer_node: current_node,
             seller_node: sellerNode.id,
-            ...(title && { title: title.trim() }),
             notes: notes?.trim(),
             total_price: Number(total || 0),
             status: "assign",
@@ -811,7 +805,6 @@ export const updateRequisition = asyncHandler(async (req, res) => {
     try {
         const {
             id = "",
-            title = "",
             status = "",
             priority = "",
             notes = "",
@@ -829,7 +822,6 @@ export const updateRequisition = asyncHandler(async (req, res) => {
 
         if (["draft", "submitted"].some((item) => item === currentStatus)) {
             let updateDetails = {};
-            if (title) updateDetails.title = title;
             if (status) updateDetails.status = status;
             if (priority) updateDetails.priority = priority;
             if (notes) updateDetails.notes = notes;
