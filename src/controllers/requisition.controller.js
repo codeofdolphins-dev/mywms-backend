@@ -4,6 +4,7 @@ import { getAllowedBusinessNodes } from "../services/businessNode.service.js";
 import { generateNo } from "../helper/generate.js";
 import { getTenantConnection, rootDB } from "../db/tenantMenager.service.js"
 import { fetchNodeDetails } from "../helper/helper.js";
+import { assertProductsAllowedForNode } from "../services/nodeCategory.service.js";
 
 
 // GET
@@ -370,6 +371,7 @@ export const createInternalRequisition = asyncHandler(async (req, res) => {
             }
         );
 
+        const requestedProductIds = [];
         for (const item of items) {
             if (!item.barcode) throw new Error("barcode is required!!!");
 
@@ -380,6 +382,7 @@ export const createInternalRequisition = asyncHandler(async (req, res) => {
                 await transaction.rollback();
                 return res.status(404).json({ success: false, code: 404, message: `Product with barcode: ${item.barcode} not found` });
             }
+            requestedProductIds.push(product.id);
 
             await RequisitionItem.create(
                 {
@@ -394,6 +397,9 @@ export const createInternalRequisition = asyncHandler(async (req, res) => {
                 { transaction }
             );
         }
+
+        /** the requesting node receives this stock, so its product-category restrictions apply */
+        await assertProductsAllowedForNode(req.dbModels, current_node, requestedProductIds, transaction);
 
         await transaction.commit();
         return res.status(200).json({ success: true, code: 200, message: "Requisition Created." });
@@ -461,6 +467,7 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
         await rfq.update({ rfq_no: generateNo("RFQ", rfq.id) }, { transaction: rootTransaction });
 
 
+        const externalProductIds = [];
         for (const item of items) {
             const { id = "", priceLimit = "", reqQty = "" } = item;
             if ([id, reqQty, priceLimit].some(i => i === "")) throw new Error("required fields are missing!!!");
@@ -471,6 +478,8 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
                 await rootTransaction.rollback();
                 return res.status(404).json({ success: false, code: 404, message: `Product with barcode: ${item.barcode} not found` });
             }
+
+            externalProductIds.push(product.id);
 
             // create record in requisition item model
             await RequisitionItem.create({
@@ -493,6 +502,9 @@ export const createOpenForumRequisition = asyncHandler(async (req, res) => {
                 price_limit: item.priceLimit,
             }, { transaction: rootTransaction });
         }
+
+        /** the requesting node receives this stock, so its product-category restrictions apply */
+        await assertProductsAllowedForNode(req.dbModels, current_node, externalProductIds, transaction);
 
         await transaction.commit();
         await rootTransaction.commit();
@@ -535,6 +547,10 @@ export const createTradingRequisition = asyncHandler(async (req, res) => {
         const current_node = Number(buyer_node) || req.activeNode;
 
         if (!vendor_id || !seller_node || items?.length < 1) throw new Error("Required fields are missing!!!");
+
+        /** the buyer node (a node of THIS tenant) receives this stock, so its product-category
+         * restrictions apply. Checked before the vendor tenant is opened so nothing is written. */
+        await assertProductsAllowedForNode(req.dbModels, current_node, items.map(item => item.productId));
 
         /** fetch vendor (tenant level) to resolve its root connection */
         const vendor = await Vendor.findByPk(Number(vendor_id));

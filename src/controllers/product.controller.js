@@ -5,20 +5,37 @@ import { getUserContext } from "../utils/getUserContext.js"
 import ExcelJS from "exceljs";
 import { insertBulkBrand, insertBulkHsn, insertBulkPackType, insertBulkUnitType } from "../services/product.service.js";
 import { getTenantConnection, rootDB } from "../db/tenantMenager.service.js";
+import { expandCategoryIds, parseCategoryIds } from "../services/nodeCategory.service.js";
 
 
 // GET
 export const allProductList = asyncHandler(async (req, res) => {
-    const { Product, HSN, Brand, PackageType, UnitType } = req.dbModels;
+    const { Product, HSN, Brand, PackageType, UnitType, CategoryProducts } = req.dbModels;
     try {
-        let { page = 1, limit = 10, barcode = "", id = "", text = "", type = "", noLimit = false, vendorId = "" } = req.query;
+        let { page = 1, limit = 10, barcode = "", id = "", text = "", type = "", noLimit = false, vendorId = "", category_id = "" } = req.query;
         page = parseInt(page, 10);
         limit = parseInt(limit, 10);
         const offset = (page - 1) * limit;
 
+        /** optional category filter — one id or a comma separated list, each matching the
+         * category itself or any of its subcategories */
+        let categoryProductIds = null;
+        const requestedCategoryIds = parseCategoryIds(category_id);
+        if (requestedCategoryIds.length > 0) {
+            const categoryIds = await expandCategoryIds(req.dbModels, requestedCategoryIds);
+            const links = await CategoryProducts.findAll({
+                where: { category_id: { [Op.in]: [...categoryIds] } },
+                attributes: ["product_id"],
+                raw: true,
+            });
+            categoryProductIds = [...new Set(links.map(link => link.product_id))];
+        }
+
         const product = await Product.findAndCountAll({
             where: {
                 ...(id && { id: Number(id) }),
+                /** kept under Op.and so it stacks with an explicit ?id= instead of replacing it */
+                ...(categoryProductIds && { [Op.and]: [{ id: { [Op.in]: categoryProductIds } }] }),
                 ...(barcode && { barcode: barcode }),
                 ...(text && {
                     [Op.or]: [

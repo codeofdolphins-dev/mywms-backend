@@ -1,5 +1,6 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { deleteFile } from "../utils/handelImage.js";
+import { parseCategoryIds, syncNodeCategories } from "../services/nodeCategory.service.js";
 
 
 // Upsert (update or create) NodeDetails for a user's BusinessNode
@@ -108,7 +109,7 @@ export const registerBusinessNode = asyncHandler(async (req, res) => {
     const dbName = req.headers["x-tenant-id"];
     const profile_image = req?.file?.filename || null;
     try {
-        let { full_name = "", location = "", address = "", state = "", district = "", pincode = "", node = "", gst_no = "", license_no = "", lat = "", long = "", desc = "" } = req.body;
+        let { full_name = "", location = "", address = "", state = "", district = "", pincode = "", node = "", gst_no = "", license_no = "", lat = "", long = "", desc = "", product_category_ids = "" } = req.body;
 
         if ([full_name, location, address, state, district, pincode, node].some(item => item === "")) {
             if (profile_image) await deleteFile(profile_image, dbName);
@@ -118,6 +119,9 @@ export const registerBusinessNode = asyncHandler(async (req, res) => {
         node = JSON.parse(node);
         state = JSON.parse(state);
         district = JSON.parse(district);
+
+        /** optional: restrict which product categories this node may stock (empty = unrestricted) */
+        const categoryIds = parseCategoryIds(product_category_ids);
 
         const tenantBusinessFlow = await TenantBusinessFlow.findOne({ where: { node_type_code: node.code }, transaction });
         if (!tenantBusinessFlow) {
@@ -154,6 +158,8 @@ export const registerBusinessNode = asyncHandler(async (req, res) => {
             return res.status(400).json({ success: false, code: 400, message: "All fields are required!!!" });
         }
 
+        await syncNodeCategories(req.dbModels, businessNode.id, categoryIds, transaction);
+
         await transaction.commit();
         return res.status(200).json({ success: true, code: 200, message: "Register Successfully." });
 
@@ -172,7 +178,7 @@ export const updateBusinessNode = asyncHandler(async (req, res) => {
     const profile_image = req?.file?.filename || null;
     try {
         const { id } = req.params;
-        let { full_name = "", location = "", address = "", state = "", district = "", pincode = "", node = "", gst_no = "", license_no = "", lat = "", long = "", desc = "" } = req.body;
+        let { full_name = "", location = "", address = "", state = "", district = "", pincode = "", node = "", gst_no = "", license_no = "", lat = "", long = "", desc = "", product_category_ids = undefined } = req.body;
 
         if ([full_name, location, address, state, district, pincode, node].some(item => item === "")) {
             if (profile_image) await deleteFile(profile_image, dbName);
@@ -231,6 +237,11 @@ export const updateBusinessNode = asyncHandler(async (req, res) => {
             nodeDetails.image = `${dbName}/${profile_image}`;
         }
         await nodeDetails.save({ transaction });
+
+        /** only touch the restrictions when the field was sent, so existing clients are unaffected */
+        if (product_category_ids !== undefined) {
+            await syncNodeCategories(req.dbModels, businessNode.id, parseCategoryIds(product_category_ids), transaction);
+        }
 
         await transaction.commit();
         return res.status(200).json({ success: true, code: 200, message: "Updated Successfully." });

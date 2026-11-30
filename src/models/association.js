@@ -468,6 +468,7 @@ const defineTenantAssociations = (models) => {
         UserRoles,
         NodeUser,
         NodeDetails,
+        NodeCategories,
         TenantBusinessFlow,
         Category,
         Permission,
@@ -2072,6 +2073,55 @@ const defineTenantAssociations = (models) => {
         foreignKey: "category_id",
         otherKey: "product_id",
         onDelete: "SET NULL",
+        onUpdate: "CASCADE",
+    });
+
+    // businessNode - category (which product categories a node may stock)
+    BusinessNode.belongsToMany(Category, {
+        through: {
+            model: NodeCategories,
+            unique: false,
+        },
+        as: "stockableCategories",
+        foreignKey: "business_node_id",
+        otherKey: "category_id",
+        onDelete: "CASCADE",
+        onUpdate: "CASCADE",
+    });
+    Category.belongsToMany(BusinessNode, {
+        through: {
+            model: NodeCategories,
+            unique: false,
+        },
+        as: "stockingNodes",
+        foreignKey: "category_id",
+        otherKey: "business_node_id",
+        onDelete: "CASCADE",
+        onUpdate: "CASCADE",
+    });
+
+    NodeCategories.belongsTo(BusinessNode, {
+        foreignKey: "business_node_id",
+        as: "node",
+        onDelete: "CASCADE",
+        onUpdate: "CASCADE",
+    });
+    BusinessNode.hasMany(NodeCategories, {
+        foreignKey: "business_node_id",
+        as: "nodeCategoryList",
+        onDelete: "CASCADE",
+        onUpdate: "CASCADE",
+    });
+    NodeCategories.belongsTo(Category, {
+        foreignKey: "category_id",
+        as: "category",
+        onDelete: "CASCADE",
+        onUpdate: "CASCADE",
+    });
+    Category.hasMany(NodeCategories, {
+        foreignKey: "category_id",
+        as: "categoryNodeList",
+        onDelete: "CASCADE",
         onUpdate: "CASCADE",
     });
 

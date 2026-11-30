@@ -5,6 +5,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { getUserContext } from "../utils/getUserContext.js";
 import { createInvoice } from "../services/createInvoice.service.js";
 import { getTenantConnection, rootDB } from "../db/tenantMenager.service.js";
+import { assertProductsAllowedForNode } from "../services/nodeCategory.service.js";
 
 
 // GET
@@ -327,6 +328,18 @@ export const createOutward = asyncHandler(async (req, res) => {
 
         outward.outward_no = generateNo("OUT", outward.id);
         await outward.save({ transaction });
+
+        /** Only an "internal" outward ships to a BusinessNode in THIS tenant — a "trading"
+         * outward ships to another tenant (meta.buyer_tenant) and an "external" one to a
+         * Vendor, so buyer_business_node_id is not a local node id in those cases. */
+        if (type === "internal") {
+            await assertProductsAllowedForNode(
+                req.dbModels,
+                outward.buyer_business_node_id,
+                items.map(item => item.vendor_product_id),
+                transaction
+            );
+        }
 
         // Step 2: create outward items
         for (const item of items) {

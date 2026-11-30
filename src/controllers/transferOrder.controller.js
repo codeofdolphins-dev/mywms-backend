@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import { asyncHandler } from "../utils/asyncHandler.js"
 import { getUserContext } from "../utils/getUserContext.js"
 import { generateNo, generateBatch } from "../helper/generate.js"
+import { assertProductsAllowedForNode } from "../services/nodeCategory.service.js";
 
 
 // GET
@@ -201,6 +202,10 @@ export const createTransferRequest = asyncHandler(async (req, res) => {
         );
         if (!rmStore) throw new Error("RM store record not found!!!")
 
+        /** goods are received back at the requesting node (see confirmTransferOrderReceived),
+         * so that node's product-category restrictions apply */
+        await assertProductsAllowedForNode(req.dbModels, store?.business_node_id, (Array.isArray(items) ? items : []).map(item => item.raw_product_id));
+
 
         // console.log(user); return
 
@@ -389,6 +394,9 @@ export const confirmTransferOrderReceived = asyncHandler(async (req, res) => {
         const receivingLocationId = transferOrder.from_parent_node_id;
         const receivingStoreId = transferOrder.from_location_id;
         const receivingLocationType = transferOrder.from_location_type;
+
+        /** the receiving node may restrict which product categories it stocks */
+        await assertProductsAllowedForNode(req.dbModels, receivingLocationId, items.map(item => item.product_id), transaction);
 
         /** create NodeStockLedger header (one per receive) */
         const nodeStockLedger = await NodeStockLedger.create({

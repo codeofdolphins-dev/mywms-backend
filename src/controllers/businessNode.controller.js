@@ -59,9 +59,11 @@ export const allMfgNodes = asyncHandler(async (req, res) => {
 
 /** all registered node/location of current tenant */
 export const allRegisteredNodes = asyncHandler(async (req, res) => {
-    const { BusinessNode, BusinessNodeType, NodeDetails } = req.dbModels;
+    const { BusinessNode, BusinessNodeType, NodeDetails, Category } = req.dbModels;
     try {
-        let { page = 1, limit = 10, id = "", noLimit = false, search = "", category = "", node_type_code = "", isAllowOwner = "false", isAttachCurrentNode = "true" } = req.query;
+        /** NOTE: `category` filters the NODE TYPE category (manufacturing/warehouse/partner/retail);
+         * `product_category_id` filters the PRODUCT categories the node is allowed to stock. */
+        let { page = 1, limit = 10, id = "", noLimit = false, search = "", category = "", product_category_id = "", node_type_code = "", isAllowOwner = "false", isAttachCurrentNode = "true" } = req.query;
 
         isAttachCurrentNode = isAttachCurrentNode == "true" ? true : false;
         isAllowOwner = isAllowOwner == "true" ? true : false;
@@ -98,11 +100,20 @@ export const allRegisteredNodes = asyncHandler(async (req, res) => {
                             model: BusinessNodeType,
                             as: "type",
                             ...(category ? { where: { category }, required: true } : {})
+                        },
+                        {
+                            model: Category,
+                            as: "stockableCategories",
+                            attributes: ["id", "name"],
+                            through: { attributes: [] },
+                            ...(product_category_id ? { where: { id: Number(product_category_id) }, required: true } : { required: false })
                         }
                     ]
                 }
             ],
             ...((noLimit || id) ? {} : { limit, offset }),
+            /** the stockableCategories join is many-to-many, so count NodeDetails rows, not join rows */
+            distinct: true,
             order: [["createdAt", "ASC"]]
         });
         if (!businessNode) return res.status(500).json({ success: false, code: 500, message: "Fetched failed!!!" });

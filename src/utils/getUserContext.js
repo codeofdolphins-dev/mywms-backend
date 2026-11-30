@@ -6,7 +6,7 @@
  * @returns {Promise<Object>|null} - Fully populated user object, or null if user not found
  */
 export const getUserContext = async (req) => {
-    const { User, Role, Permission, BusinessNode, NodeDetails, BusinessNodeType, ManufacturingUnit } = req.dbModels;
+    const { User, Role, Permission, BusinessNode, NodeDetails, BusinessNodeType, ManufacturingUnit, Category } = req.dbModels;
     const { id } = req.user;
 
     const user = await User.findByPk(id, {
@@ -49,6 +49,14 @@ export const getUserContext = async (req) => {
                         model: BusinessNodeType,
                         as: "type",
                     },
+                    /** product categories the node is restricted to; empty = unrestricted */
+                    ...(Category ? [{
+                        model: Category,
+                        as: "stockableCategories",
+                        attributes: ["id", "name"],
+                        through: { attributes: [] },
+                        required: false,
+                    }] : []),
                 ]
             }] : []
             ),

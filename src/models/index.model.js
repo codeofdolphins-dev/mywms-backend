@@ -27,6 +27,7 @@ import BusinessNode from "./businessModels/businessNode.model.js";
 import PackageType from "./packageType.model.js";
 import NodeUser from "./nodeUsers.join_Model.js";
 import NodeDetails from "./businessModels/nodeDetails.model.js";
+import NodeCategories from "./businessModels/nodeCategory.joinModel.js";
 import BusinessNodeType from "./businessModels/businessNodeType.model.js";
 import RequisitionSupplier from "./requisitionSupplier.joinModel.js";
 import NodeStockLedger from "./nodeStockLedger.model.js";
@@ -131,6 +132,7 @@ const defineTenantModels = (sequelize) => {
     PackageType(sequelize);
     NodeUser(sequelize);
     NodeDetails(sequelize);
+    NodeCategories(sequelize);
     RequisitionSupplier(sequelize);
     NodeStockLedger(sequelize);
     Batch(sequelize);

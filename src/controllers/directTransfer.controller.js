@@ -3,6 +3,7 @@ import { generateNo } from "../helper/generate.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { getUserContext } from "../utils/getUserContext.js";
 import { createGrn_items_internal } from "../services/createGrn.service.js";
+import { assertProductsAllowedForNode } from "../services/nodeCategory.service.js";
 
 
 // GET
@@ -113,7 +114,7 @@ export const list = asyncHandler(async (req, res) => {
 
 /** get list of next sequence nodes */
 export const getCreateDirectTransferContext = asyncHandler(async (req, res) => {
-    const { BusinessNode, TenantBusinessFlow, NodeDetails } = req.dbModels;
+    const { BusinessNode, TenantBusinessFlow, NodeDetails, Category } = req.dbModels;
 
     try {
         const activeNode = req.activeNode;
@@ -156,6 +157,13 @@ export const getCreateDirectTransferContext = asyncHandler(async (req, res) => {
                 {
                     model: NodeDetails,
                     as: "nodeDetails"
+                },
+                {
+                    model: Category,
+                    as: "stockableCategories",
+                    attributes: ["id", "name"],
+                    through: { attributes: [] },
+                    required: false
                 }
             ]
         });
@@ -163,7 +171,8 @@ export const getCreateDirectTransferContext = asyncHandler(async (req, res) => {
         const formatRes = nextNodes.map(item => {
             item = item.toJSON();
             delete item.parentFlow;
-            return item.nodeDetails;
+            /** carried through so the client can pre-filter the product picker */
+            return { ...item.nodeDetails, stockableCategories: item.stockableCategories || [] };
         });
 
         return res.status(200).json({ success: true, code: 200, data: formatRes, message: "Data fetched successfully" });
@@ -192,6 +201,9 @@ export const createRecord = asyncHandler(async (req, res) => {
             await transaction.rollback();
             return res.status(404).json({ success: false, code: 404, message: "Target location not found!!!" });
         }
+
+        /** the target node may restrict which product categories it stocks */
+        await assertProductsAllowedForNode(req.dbModels, Number(target_location_id), items.map(item => item.product_id), transaction);
 
         /** Create main transfer record */
         const directTransfer = await DirectTransfer.create({
@@ -347,6 +359,9 @@ export const updateRecord = asyncHandler(async (req, res) => {
             await transaction.rollback();
             return res.status(400).json({ success: false, code: 400, message: "Only direct transfers in draft or send status can be updated!!!" });
         }
+
+        /** the target node may restrict which product categories it stocks */
+        await assertProductsAllowedForNode(req.dbModels, Number(target_location_id), items.map(item => item.product_id), transaction);
 
         // Revert all previous batch allocations
         for (const item of directTransfer.transferItems) {
